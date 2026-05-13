@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>❤️ 给我的宝贝 ❤️</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    overflow: hidden;
+    background: #0a0010;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  canvas { display: block; }
+
+  #ui-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #title {
+    font-size: clamp(1.8rem, 5vw, 3.5rem);
+    color: #ff6b9d;
+    text-shadow:
+      0 0 10px #ff6b9d,
+      0 0 40px #ff1a66,
+      0 0 80px #ff1a66,
+      0 0 120px #ff0066;
+    letter-spacing: 0.15em;
+    margin-bottom: 0.5em;
+    opacity: 0;
+    animation: fadeInUp 2s forwards, titleGlow 2s 2s ease-in-out infinite alternate;
+  }
+
+  #subtitle {
+    font-size: clamp(1rem, 2.5vw, 1.6rem);
+    color: #ffb3cc;
+    text-shadow: 0 0 20px #ff6b9d, 0 0 40px #ff3388;
+    letter-spacing: 0.1em;
+    opacity: 0;
+    animation: fadeInUp 2s 0.5s forwards;
+  }
+
+  .petal {
+    position: fixed;
+    pointer-events: none;
+    z-index: 5;
+    font-size: 1.5rem;
+    animation: petalFall linear forwards;
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes titleGlow {
+    from { text-shadow: 0 0 10px #ff6b9d, 0 0 40px #ff1a66, 0 0 80px #ff1a66; }
+    to   { text-shadow: 0 0 20px #ff99bb, 0 0 60px #ff3388, 0 0 120px #ff0066, 0 0 160px #ff0066; }
+  }
+
+  @keyframes petalFall {
+    0%   { transform: translateY(-10vh) rotate(0deg) scale(1); opacity: 1; }
+    100% { transform: translateY(110vh) rotate(720deg) scale(0.3); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="ui-overlay">
+  <div id="title">💕 我 爱 你 💕</div>
+  <div id="subtitle">你是我生命中最美的意外 ✨</div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ─── Scene Setup ──────────────────────────────────
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a0010, 0.00015);
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.5, 100);
+camera.position.set(0, 1.5, 14);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.4;
+document.body.appendChild(renderer.domElement);
+
+// ─── Lighting ─────────────────────────────────────
+const ambient = new THREE.AmbientLight(0xff88aa, 0.8);
+scene.add(ambient);
+
+const pinkLight = new THREE.PointLight(0xff3388, 80, 30);
+pinkLight.position.set(0, 0, 6);
+scene.add(pinkLight);
+
+const warmLight = new THREE.PointLight(0xff8866, 40, 25);
+warmLight.position.set(-5, 3, -3);
+scene.add(warmLight);
+
+const coolLight = new THREE.PointLight(0xff6699, 30, 20);
+coolLight.position.set(5, -2, -3);
+scene.add(coolLight);
+
+// ─── Heart Shape Function ─────────────────────────
+function heartShape(t, scale = 1) {
+  const x = 16 * Math.pow(Math.sin(t), 3);
+  const y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+  return new THREE.Vector3(x * scale * 0.22, y * scale * 0.22, 0);
+}
+
+// ─── Particle Heart ───────────────────────────────
+const heartParticleCount = 6000;
+const heartGeo = new THREE.BufferGeometry();
+const heartPositions = new Float32Array(heartParticleCount * 3);
+const heartColors = new Float32Array(heartParticleCount * 3);
+const heartSizes = new Float32Array(heartParticleCount);
+
+for (let i = 0; i < heartParticleCount; i++) {
+  const t = (i / heartParticleCount) * Math.PI * 2;
+  const pt = heartShape(t, 1.0);
+
+  // Add thickness with random spread
+  const spread = 0.25 + Math.random() * 0.5;
+  const angle = Math.random() * Math.PI * 2;
+  pt.x += Math.cos(angle) * spread * (0.5 + Math.random() * 0.5);
+  pt.y += Math.sin(angle) * spread * (0.5 + Math.random() * 0.5);
+  pt.z += (Math.random() - 0.5) * 1.5;
+
+  heartPositions[i * 3] = pt.x;
+  heartPositions[i * 3 + 1] = pt.y;
+  heartPositions[i * 3 + 2] = pt.z;
+
+  // Pink-to-red gradient
+  const mix = Math.random();
+  heartColors[i * 3] = 1.0;
+  heartColors[i * 3 + 1] = 0.2 + mix * 0.35;
+  heartColors[i * 3 + 2] = 0.3 + mix * 0.4;
+
+  heartSizes[i] = Math.random() * 0.08 + 0.02;
+}
+
+heartGeo.setAttribute('position', new THREE.BufferAttribute(heartPositions, 3));
+heartGeo.setAttribute('color', new THREE.BufferAttribute(heartColors, 3));
+heartGeo.setAttribute('size', new THREE.BufferAttribute(heartSizes, 1));
+
+const heartMat = new THREE.PointsMaterial({
+  size: 0.045,
+  vertexColors: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  transparent: true,
+  opacity: 0.9,
+});
+const heartParticles = new THREE.Points(heartGeo, heartMat);
+scene.add(heartParticles);
+
+// ─── Glow Heart Shell ─────────────────────────────
+const shellGeo = new THREE.BufferGeometry();
+const shellCount = 2000;
+const shellPositions = new Float32Array(shellCount * 3);
+const shellColors = new Float32Array(shellCount * 3);
+
+for (let i = 0; i < shellCount; i++) {
+  const t = (i / shellCount) * Math.PI * 2;
+  const pt = heartShape(t, 1.05);
+  pt.z += (Math.random() - 0.5) * 0.5;
+
+  shellPositions[i * 3] = pt.x;
+  shellPositions[i * 3 + 1] = pt.y;
+  shellPositions[i * 3 + 2] = pt.z;
+
+  shellColors[i * 3] = 1.0;
+  shellColors[i * 3 + 1] = 0.5 + Math.random() * 0.3;
+  shellColors[i * 3 + 2] = 0.6 + Math.random() * 0.4;
+}
+
+shellGeo.setAttribute('position', new THREE.BufferAttribute(shellPositions, 3));
+shellGeo.setAttribute('color', new THREE.BufferAttribute(shellColors, 3));
+
+const shellMat = new THREE.PointsMaterial({
+  size: 0.035,
+  vertexColors: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  transparent: true,
+  opacity: 0.6,
+});
+const shellPoints = new THREE.Points(shellGeo, shellMat);
+scene.add(shellPoints);
+
+// ─── 3D Rose Function ─────────────────────────────
+function createRose(x, y, z, baseColor) {
+  const group = new THREE.Group();
+
+  // Stem
+  const stemGeo = new THREE.CylinderGeometry(0.03, 0.04, 1.8, 8);
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x2d5a27, roughness: 0.7 });
+  const stem = new THREE.Mesh(stemGeo, stemMat);
+  stem.position.y = -0.9;
+  group.add(stem);
+
+  // Leaves
+  for (let l = 0; l < 2; l++) {
+    const leafGeo = new THREE.SphereGeometry(0.18, 8, 4);
+    leafGeo.scale(1, 0.15, 1.6);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3a7d34, roughness: 0.5 });
+    const leaf = new THREE.Mesh(leafGeo, leafMat);
+    leaf.position.y = -0.4 + l * 0.3;
+    leaf.position.x = (l === 0 ? 0.25 : -0.25);
+    leaf.rotation.z = (l === 0 ? -0.5 : 0.5);
+    leaf.rotation.y = 0.5;
+    group.add(leaf);
+  }
+
+  // Petals - layered concentric circles
+  const petalLayers = [
+    { count: 6, radius: 0.15, y: 0.05, scale: 0.6, open: 0.4 },
+    { count: 8, radius: 0.28, y: 0.0, scale: 0.7, open: 0.7 },
+    { count: 9, radius: 0.42, y: -0.04, scale: 0.7, open: 1.0 },
+    { count: 8, radius: 0.50, y: -0.06, scale: 0.65, open: 1.3 },
+    { count: 6, radius: 0.54, y: -0.07, scale: 0.6, open: 1.6 },
+  ];
+
+  petalLayers.forEach((layer, li) => {
+    for (let i = 0; i < layer.count; i++) {
+      const angle = (i / layer.count) * Math.PI * 2 + li * 0.2;
+      const petalGeo = new THREE.SphereGeometry(layer.radius, 8, 6);
+      petalGeo.scale(1, 0.25, 0.55);
+
+      const hue = baseColor + (Math.random() - 0.5) * 0.06;
+      const petalMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setHSL(0.95 + hue * 0.05, 0.8, 0.4 + Math.random() * 0.35),
+        roughness: 0.4,
+        metalness: 0.05,
+      });
+
+      const petal = new THREE.Mesh(petalGeo, petalMat);
+      petal.position.x = Math.cos(angle) * layer.radius * layer.open * 0.45;
+      petal.position.z = Math.sin(angle) * layer.radius * layer.open * 0.45;
+      petal.position.y = layer.y + Math.abs(Math.cos(angle)) * 0.08;
+
+      petal.rotation.x = Math.PI / 2 - Math.cos(angle) * 0.5;
+      petal.rotation.z = angle;
+      petal.rotation.y = Math.sin(angle) * 0.5;
+
+      petal.scale.setScalar(layer.scale * (0.8 + Math.random() * 0.4));
+      group.add(petal);
+    }
+  });
+
+  // Sepals
+  for (let i = 0; i < 5; i++) {
+    const sepalGeo = new THREE.ConeGeometry(0.08, 0.3, 4);
+    const sepalMat = new THREE.MeshStandardMaterial({ color: 0x3d6b34, roughness: 0.6 });
+    const sepal = new THREE.Mesh(sepalGeo, sepalMat);
+    const angle = (i / 5) * Math.PI * 2;
+    sepal.position.set(Math.cos(angle) * 0.18, -0.08, Math.sin(angle) * 0.18);
+    sepal.rotation.x = -0.8;
+    sepal.rotation.z = angle;
+    group.add(sepal);
+  }
+
+  group.position.set(x, y, z);
+  return group;
+}
+
+// ─── Place Roses in Ring ──────────────────────────
+const roses = [];
+const roseCount = 18;
+const ringRadius = 5.5;
+
+for (let i = 0; i < roseCount; i++) {
+  const angle = (i / roseCount) * Math.PI * 2;
+  const r = ringRadius + (Math.random() - 0.5) * 1.5;
+  const x = Math.cos(angle) * r;
+  const z = Math.sin(angle) * r;
+  const y = (Math.random() - 0.5) * 2.5;
+  const hue = Math.random() * 0.08;
+  const rose = createRose(x, y, z, hue);
+  rose.rotation.y = angle + Math.PI / 2;
+  scene.add(rose);
+  roses.push({ mesh: rose, baseY: y, angle, radius: r, speed: 0.3 + Math.random() * 0.5 });
+}
+
+// ─── Sparkle Stars ────────────────────────────────
+const starCount = 1500;
+const starGeo = new THREE.BufferGeometry();
+const starPositions = new Float32Array(starCount * 3);
+const starColors = new Float32Array(starCount * 3);
+
+for (let i = 0; i < starCount; i++) {
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.random() * Math.PI;
+  const radius = 7 + Math.random() * 12;
+
+  starPositions[i * 3] = Math.cos(theta) * Math.sin(phi) * radius;
+  starPositions[i * 3 + 1] = Math.cos(phi) * radius * 0.7;
+  starPositions[i * 3 + 2] = Math.sin(theta) * Math.sin(phi) * radius;
+
+  const colorChoice = Math.random();
+  if (colorChoice < 0.5) {
+    starColors[i * 3] = 1; starColors[i * 3 + 1] = 0.7; starColors[i * 3 + 2] = 0.9;
+  } else if (colorChoice < 0.8) {
+    starColors[i * 3] = 1; starColors[i * 3 + 1] = 0.85; starColors[i * 3 + 2] = 0.6;
+  } else {
+    starColors[i * 3] = 1; starColors[i * 3 + 1] = 1; starColors[i * 3 + 2] = 1;
+  }
+}
+
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+
+const starMat = new THREE.PointsMaterial({
+  size: 0.06,
+  vertexColors: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  transparent: true,
+  opacity: 0.8,
+});
+const stars = new THREE.Points(starGeo, starMat);
+scene.add(stars);
+
+// ─── Floating Mini Hearts ─────────────────────────
+const miniHearts = [];
+const miniHeartGroup = new THREE.Group();
+scene.add(miniHeartGroup);
+
+for (let i = 0; i < 40; i++) {
+  const hGeo = new THREE.BufferGeometry();
+  const hCount = 60;
+  const hPos = new Float32Array(hCount * 3);
+  for (let j = 0; j < hCount; j++) {
+    const t = (j / hCount) * Math.PI * 2;
+    const pt = heartShape(t, 0.25);
+    hPos[j * 3] = pt.x;
+    hPos[j * 3 + 1] = pt.y;
+    hPos[j * 3 + 2] = (Math.random() - 0.5) * 0.15;
+  }
+  hGeo.setAttribute('position', new THREE.BufferAttribute(hPos, 3));
+  const hMat = new THREE.PointsMaterial({
+    size: 0.03,
+    color: new THREE.Color().setHSL(0.93 + Math.random() * 0.07, 0.7, 0.5 + Math.random() * 0.4),
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    transparent: true,
+  });
+  const miniH = new THREE.Points(hGeo, hMat);
+  miniH.position.set(
+    (Math.random() - 0.5) * 10,
+    (Math.random() - 0.5) * 8,
+    (Math.random() - 0.5) * 6
+  );
+  miniHeartGroup.add(miniH);
+  miniHearts.push({
+    mesh: miniH,
+    rotSpeed: 0.3 + Math.random() * 1.2,
+    floatSpeed: 0.3 + Math.random() * 0.6,
+    floatAmp: 0.3 + Math.random() * 0.8,
+    baseY: miniH.position.y,
+  });
+}
+
+// ─── Ground Glow ──────────────────────────────────
+const glowGeo = new THREE.PlaneGeometry(14, 14);
+const glowMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: { value: 0 },
+    uColor: { value: new THREE.Color('#ff3377') },
+  },
+  vertexShader: /*glsl*/`
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /*glsl*/`
+    varying vec2 vUv;
+    uniform float uTime;
+    uniform vec3 uColor;
+    void main() {
+      float d = length(vUv - 0.5) * 2.0;
+      float glow = exp(-d * 2.8) * 0.35;
+      glow += exp(-d * 5.5) * 0.15;
+      glow *= 0.7 + 0.3 * sin(uTime * 1.5 + d * 3.0);
+      gl_FragColor = vec4(uColor, glow);
+    }
+  `,
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const glowPlane = new THREE.Mesh(glowGeo, glowMat);
+glowPlane.rotation.x = -Math.PI / 2;
+glowPlane.position.y = -3.5;
+scene.add(glowPlane);
+
+// ─── Mouse Interaction ────────────────────────────
+let mouseX = 0, mouseY = 0;
+let targetMouseX = 0, targetMouseY = 0;
+
+window.addEventListener('mousemove', (e) => {
+  targetMouseX = (e.clientX / innerWidth) * 2 - 1;
+  targetMouseY = -(e.clientY / innerHeight) * 2 + 1;
+});
+
+window.addEventListener('touchmove', (e) => {
+  targetMouseX = (e.touches[0].clientX / innerWidth) * 2 - 1;
+  targetMouseY = -(e.touches[0].clientY / innerHeight) * 2 + 1;
+}, { passive: true });
+
+// ─── Falling Petals (DOM) ─────────────────────────
+const petalEmojis = ['🌸', '🌷', '💕', '✨', '💖', '🌺', '💗', '🩷'];
+function spawnPetal() {
+  const petal = document.createElement('div');
+  petal.className = 'petal';
+  petal.textContent = petalEmojis[Math.floor(Math.random() * petalEmojis.length)];
+  petal.style.left = Math.random() * 100 + '%';
+  petal.style.animationDuration = 4 + Math.random() * 8 + 's';
+  petal.style.animationDelay = Math.random() * 2 + 's';
+  petal.style.fontSize = (1 + Math.random() * 2) + 'rem';
+  document.body.appendChild(petal);
+
+  setTimeout(() => petal.remove(), 12000);
+}
+setInterval(spawnPetal, 600);
+for (let i = 0; i < 15; i++) setTimeout(spawnPetal, i * 200);
+
+// ─── Animation Loop ───────────────────────────────
+const clock = new THREE.Clock();
+
+function animate(timestamp) {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const time = timestamp * 0.001;
+
+  // Smooth mouse follow
+  mouseX += (targetMouseX - mouseX) * 3 * dt;
+  mouseY += (targetMouseY - mouseY) * 3 * dt;
+
+  // Rotate heart particles
+  heartParticles.rotation.y += 0.15 * dt;
+  heartParticles.rotation.x = mouseY * 0.3;
+  shellPoints.rotation.y = heartParticles.rotation.y;
+  shellPoints.rotation.x = heartParticles.rotation.x;
+
+  // Orbit roses
+  roses.forEach((r) => {
+    r.angle += r.speed * 0.2 * dt;
+    r.mesh.position.x = Math.cos(r.angle) * r.radius;
+    r.mesh.position.z = Math.sin(r.angle) * r.radius;
+    r.mesh.position.y = r.baseY + Math.sin(time * 0.8 + r.angle) * 0.6;
+    r.mesh.rotation.y = r.angle + Math.PI / 2;
+    r.mesh.rotation.z = Math.sin(time * 0.5 + r.angle) * 0.1;
+  });
+
+  // Twinkle stars
+  stars.rotation.y += 0.04 * dt;
+  stars.rotation.x += 0.02 * dt;
+
+  // Float mini hearts
+  miniHearts.forEach((h) => {
+    h.mesh.rotation.y += h.rotSpeed * dt;
+    h.mesh.rotation.x += h.rotSpeed * 0.3 * dt;
+    h.mesh.position.y = h.baseY + Math.sin(time * h.floatSpeed) * h.floatAmp;
+  });
+
+  // Pulse glow
+  glowMat.uniforms.uTime.value = time;
+
+  // Point lights dance
+  pinkLight.intensity = 60 + Math.sin(time * 1.3) * 20;
+  warmLight.intensity = 35 + Math.cos(time * 0.9) * 12;
+
+  // Camera subtle sway
+  camera.position.x += (mouseX * 2.5 - camera.position.x) * 1.2 * dt;
+  camera.position.y += (1.5 + mouseY * 1.5 - camera.position.y) * 1.2 * dt;
+  camera.lookAt(0, 0, 0);
+
+  renderer.render(scene, camera);
+}
+
+// ─── Resize ───────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ─── Click Sparkles ───────────────────────────────
+window.addEventListener('click', (e) => {
+  for (let i = 0; i < 8; i++) {
+    const sparkle = document.createElement('div');
+    sparkle.style.cssText = `
+      position: fixed; pointer-events: none; z-index: 20;
+      left: ${e.clientX}px; top: ${e.clientY}px;
+      width: 6px; height: 6px;
+      background: hsl(${330 + Math.random() * 30}, 80%, ${60 + Math.random() * 30}%);
+      border-radius: 50%;
+      box-shadow: 0 0 6px currentColor;
+      animation: sparkleBurst ${0.6 + Math.random() * 0.8}s ease-out forwards;
+    `;
+    document.body.appendChild(sparkle);
+    const angle = (Math.PI * 2 * i) / 8;
+    const dist = 40 + Math.random() * 60;
+    sparkle.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+    sparkle.style.setProperty('--dy', Math.sin(angle) * dist + 'px');
+    setTimeout(() => sparkle.remove(), 1500);
+  }
+});
+
+// Inject sparkle keyframes
+const sparkleStyle = document.createElement('style');
+sparkleStyle.textContent = `
+  @keyframes sparkleBurst {
+    0%   { transform: translate(0, 0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+  }
+`;
+document.head.appendChild(sparkleStyle);
+
+// ─── Start ────────────────────────────────────────
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
